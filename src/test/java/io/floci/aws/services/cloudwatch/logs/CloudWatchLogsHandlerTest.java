@@ -450,6 +450,56 @@ class CloudWatchLogsHandlerTest {
     }
 
     @Test
+    void filterLogEventsByStreamNamePrefixKeepsOnlyMatchingStreams() {
+        // logStreamNamePrefix narrows a group-wide search to the streams whose names start with
+        // it, which is how a caller asks about one instance of a shared log group.
+        String secondMatch = "postgresql.log.2026-06-05";
+        String otherEngine = "mysql.log.2026-06-04";
+        service.createLogStream(GROUP, secondMatch, REGION);
+        service.createLogStream(GROUP, otherEngine, REGION);
+
+        long now = System.currentTimeMillis();
+        service.putLogEvents(GROUP, STREAM, List.of(
+                Map.of("timestamp", now, "message", "ERROR: postgres")
+        ), REGION);
+        service.putLogEvents(GROUP, secondMatch, List.of(
+                Map.of("timestamp", now + 1, "message", "ERROR: postgres again")
+        ), REGION);
+        service.putLogEvents(GROUP, otherEngine, List.of(
+                Map.of("timestamp", now + 2, "message", "ERROR: mysql")
+        ), REGION);
+
+        ObjectNode request = MAPPER.createObjectNode();
+        request.put("logGroupName", GROUP);
+        request.put("logStreamNamePrefix", "postgresql.");
+        request.put("filterPattern", "ERROR");
+
+        Response response = handler.handle("FilterLogEvents", request, REGION);
+
+        assertEquals(200, response.getStatus());
+        JsonNode events = ((ObjectNode) response.getEntity()).path("events");
+        assertEquals(2, events.size());
+        assertEquals(STREAM, events.get(0).path("logStreamName").asString());
+        assertEquals(secondMatch, events.get(1).path("logStreamName").asString());
+    }
+
+    @Test
+    void filterLogEventsByStreamNamePrefixThatMatchesNothingReturnsNoEvents() {
+        service.putLogEvents(GROUP, STREAM, List.of(
+                Map.of("timestamp", System.currentTimeMillis(), "message", "ERROR: elsewhere")
+        ), REGION);
+
+        ObjectNode request = MAPPER.createObjectNode();
+        request.put("logGroupName", GROUP);
+        request.put("logStreamNamePrefix", "nosuchstream");
+
+        Response response = handler.handle("FilterLogEvents", request, REGION);
+
+        assertEquals(200, response.getStatus());
+        assertEquals(0, ((ObjectNode) response.getEntity()).path("events").size());
+    }
+
+    @Test
     void getLogEventsOmitsLogStreamName() {
         // OutputLogEvent has no logStreamName in real AWS: the caller named the stream in the
         // request, so echoing it back would be a shape floci invents.

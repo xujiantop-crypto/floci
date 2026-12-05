@@ -92,7 +92,9 @@ One action is currently simplified:
 metric filters and subscription filters use: terms, quoted phrases, `?` alternatives, `-`
 exclusions, JSON and space-delimited patterns. An invalid pattern is refused with
 `InvalidParameterException`, and so is a request that names no log group by `logGroupName` or
-`logGroupIdentifier`.
+`logGroupIdentifier`. A search is narrowed to streams either by `logStreamNames` or by
+`logStreamNamePrefix`, which keeps the streams whose name starts with it, and a request that names
+both is refused with `InvalidParameterException`.
 
 ### Saved query definitions
 

@@ -24,7 +24,8 @@ import static org.mockito.Mockito.mock;
  * timestamp on PutLogEvents, logStreamNames list 1-100 on FilterLogEvents, and
  * the Random/ByLogStream distribution enum on PutSubscriptionFilter. All were
  * previously accepted verbatim. Also FilterLogEvents' rule that a request names
- * its log group, by logGroupName or by logGroupIdentifier.
+ * its log group, by logGroupName or by logGroupIdentifier, and that it names one
+ * stream selector rather than both logStreamNames and logStreamNamePrefix.
  */
 class CloudWatchLogsInputConstraintTest {
 
@@ -125,6 +126,16 @@ class CloudWatchLogsInputConstraintTest {
         request.put("logGroupName", GROUP);
         request.putNull("logStreamNames");
         assertEquals(200, handler.handle("FilterLogEvents", request, REGION).getStatus());
+    }
+
+    @Test
+    void filterLogEvents_streamNamesWithPrefix_isRejected() {
+        ObjectNode request = MAPPER.createObjectNode();
+        request.put("logGroupName", GROUP);
+        request.putArray("logStreamNames").add("s1");
+        request.put("logStreamNamePrefix", "s");
+
+        expect400(() -> handler.handle("FilterLogEvents", request, REGION));
     }
 
     @ParameterizedTest

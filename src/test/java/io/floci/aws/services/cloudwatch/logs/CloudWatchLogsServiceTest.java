@@ -41,7 +41,7 @@ class CloudWatchLogsServiceTest {
     @Test
     void filterLogEventsReportsMissingGroupBeforeInvalidFilterPattern() {
         AwsException error = assertThrows(AwsException.class, () -> service.filterLogEvents(
-                "/missing", List.of(), null, null, "[", 10, null, REGION));
+                "/missing", List.of(), null, null, null, "[", 10, null, REGION));
         assertEquals("ResourceNotFoundException", error.getErrorCode());
         assertEquals("The specified log group does not exist.", error.getMessage());
         assertEquals(400, error.getHttpStatus());
@@ -1270,7 +1270,7 @@ class CloudWatchLogsServiceTest {
         service.putLogEvents("/app/logs", "stream-1", events, REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, "SEQLINE", 100, null, REGION);
+                "/app/logs", null, null, null, null, "SEQLINE", 100, null, REGION);
 
         assertEquals(10, result.events().size());
         for (int i = 0; i < 10; i++) {
@@ -1301,7 +1301,7 @@ class CloudWatchLogsServiceTest {
         service.createLogGroup("/app/empty", null, null, REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/empty", null, null, null, null, 100, null, REGION);
+                "/app/empty", null, null, null, null, null, 100, null, REGION);
 
         assertTrue(result.events().isEmpty());
         assertNull(result.nextToken());
@@ -1323,14 +1323,14 @@ class CloudWatchLogsServiceTest {
         }
 
         AwsException error = assertThrows(AwsException.class, () -> service.filterLogEvents(
-                "/app/missing", null, null, null, null, 100, null, REGION));
+                "/app/missing", null, null, null, null, null, 100, null, REGION));
 
         assertEquals("ResourceNotFoundException", error.getErrorCode());
         assertEquals(400, error.getHttpStatus());
         assertEquals(List.of("/app/retained"), service.describeLogGroups(null, REGION).stream()
                 .map(LogGroup::getLogGroupName).toList());
         assertEquals(List.of("retained"), service.filterLogEvents(
-                "/app/retained", null, null, null, null, 100, null, REGION).events().stream()
+                "/app/retained", null, null, null, null, null, 100, null, REGION).events().stream()
                 .map(event -> event.event().getMessage()).toList());
     }
 
@@ -1339,14 +1339,14 @@ class CloudWatchLogsServiceTest {
         service.createLogGroup("/app/scoped", null, null, REGION);
 
         AwsException error = assertThrows(AwsException.class, () -> service.filterLogEvents(
-                "/app/scoped", null, null, null, null, 100, null, "eu-west-1"));
+                "/app/scoped", null, null, null, null, null, 100, null, "eu-west-1"));
 
         assertEquals("ResourceNotFoundException", error.getErrorCode());
         assertEquals(400, error.getHttpStatus());
         assertTrue(service.describeLogGroups(null, "eu-west-1").isEmpty());
         assertEquals(1, service.describeLogGroups(null, REGION).size());
         assertTrue(service.filterLogEvents(
-                "/app/scoped", null, null, null, null, 100, null, REGION).events().isEmpty());
+                "/app/scoped", null, null, null, null, null, 100, null, REGION).events().isEmpty());
     }
 
     @Test
@@ -1365,7 +1365,7 @@ class CloudWatchLogsServiceTest {
         Set<String> before = Set.copyOf(rawGroups.keys());
 
         AwsException error = assertThrows(AwsException.class, () -> scoped.filterLogEvents(
-                "/app/scoped", null, null, null, null, 100, null, REGION));
+                "/app/scoped", null, null, null, null, null, 100, null, REGION));
 
         assertEquals("ResourceNotFoundException", error.getErrorCode());
         assertEquals(400, error.getHttpStatus());
@@ -1373,7 +1373,7 @@ class CloudWatchLogsServiceTest {
         assertTrue(scoped.describeLogGroups(null, REGION).isEmpty());
         scoped.createLogGroup("/app/scoped", null, null, REGION);
         assertTrue(scoped.filterLogEvents(
-                "/app/scoped", null, null, null, null, 100, null, REGION).events().isEmpty());
+                "/app/scoped", null, null, null, null, null, 100, null, REGION).events().isEmpty());
     }
 
     @Test
@@ -1389,7 +1389,7 @@ class CloudWatchLogsServiceTest {
         ), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 100, null, REGION);
+                "/app/logs", null, null, null, null, "ERROR", 100, null, REGION);
         assertEquals(2, result.events().size());
         assertTrue(result.events().stream().allMatch(f -> f.event().getMessage().contains("ERROR")));
     }
@@ -1432,7 +1432,7 @@ class CloudWatchLogsServiceTest {
         expected.put("mail", List.of(0));
         expected.put("{ $.missing = \"x\" }", List.of());
         for (Map.Entry<String, List<Integer>> pattern : expected.entrySet()) {
-            List<String> matched = service.filterLogEvents("/app/logs", null, null, null, pattern.getKey(),
+            List<String> matched = service.filterLogEvents("/app/logs", null, null, null, null, pattern.getKey(),
                     100, null, REGION).events().stream().map(f -> f.event().getMessage()).toList();
             assertEquals(pattern.getValue().stream().map(messages::get).toList(), matched, pattern.getKey());
         }
@@ -1443,9 +1443,9 @@ class CloudWatchLogsServiceTest {
         service.createLogGroup("/app/logs", null, null, REGION);
 
         AwsException json = assertThrows(AwsException.class, () -> service.filterLogEvents(
-                "/app/logs", null, null, null, "{ $.x = }", 100, null, REGION));
+                "/app/logs", null, null, null, null, "{ $.x = }", 100, null, REGION));
         AwsException delimited = assertThrows(AwsException.class, () -> service.filterLogEvents(
-                "/app/logs", null, null, null, "[a, b", 100, null, REGION));
+                "/app/logs", null, null, null, null, "[a, b", 100, null, REGION));
 
         assertEquals("InvalidParameterException", json.getErrorCode());
         assertEquals("InvalidParameterException", delimited.getErrorCode());
@@ -1464,7 +1464,7 @@ class CloudWatchLogsServiceTest {
                 List.of(Map.of("timestamp", now + 1, "message", "ERROR: from two")), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 100, null, REGION);
+                "/app/logs", null, null, null, null, "ERROR", 100, null, REGION);
 
         assertEquals(2, result.events().size());
         assertEquals("stream-1", result.events().get(0).logStreamName());
@@ -1484,7 +1484,7 @@ class CloudWatchLogsServiceTest {
                 List.of(Map.of("timestamp", now + 1, "message", "drop me")), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", List.of("stream-2"), null, null, null, 100, null, REGION);
+                "/app/logs", List.of("stream-2"), null, null, null, null, 100, null, REGION);
 
         assertEquals(1, result.events().size());
         assertEquals("stream-2", result.events().getFirst().logStreamName());
@@ -1507,7 +1507,7 @@ class CloudWatchLogsServiceTest {
                 List.of(Map.of("timestamp", now, "message", "archived")), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 100, null, REGION);
+                "/app/logs", null, null, null, null, null, 100, null, REGION);
 
         assertEquals(1, result.events().size());
         assertEquals("live", result.events().getFirst().event().getMessage());
@@ -1525,7 +1525,7 @@ class CloudWatchLogsServiceTest {
                 List.of(Map.of("timestamp", System.currentTimeMillis(), "message", "hello")), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 100, null, REGION);
+                "/app/logs", null, null, null, null, null, 100, null, REGION);
 
         assertEquals(1, result.events().size());
         assertEquals(awkward, result.events().getFirst().logStreamName());
@@ -1543,7 +1543,7 @@ class CloudWatchLogsServiceTest {
         ), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 100, null, REGION);
+                "/app/logs", null, null, null, null, null, 100, null, REGION);
         assertEquals(2, result.events().size());
     }
 
@@ -1877,14 +1877,14 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 5);
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 3, null, REGION);
+                "/app/logs", null, null, null, null, null, 3, null, REGION);
 
         assertEquals(List.of("msg-0", "msg-1", "msg-2"),
                 page1.events().stream().map(f -> f.event().getMessage()).toList());
         assertEquals("f/3", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 3, page1.nextToken(), REGION);
+                "/app/logs", null, null, null, null, null, 3, page1.nextToken(), REGION);
 
         // The newest matches were unreachable before: the cap kept the oldest slice and the token
         // carried no position, so this second page could never be requested.
@@ -1900,7 +1900,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 3);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 3, null, REGION);
+                "/app/logs", null, null, null, null, null, 3, null, REGION);
 
         assertEquals(3, result.events().size());
         assertNull(result.nextToken(), "a page that exactly exhausts the matches is the last one");
@@ -1913,12 +1913,12 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 6);
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 3, null, REGION);
+                "/app/logs", null, null, null, null, null, 3, null, REGION);
         assertEquals(3, page1.events().size());
         assertEquals("f/3", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 3, page1.nextToken(), REGION);
+                "/app/logs", null, null, null, null, null, 3, page1.nextToken(), REGION);
 
         // Both pages are exactly full, so page size cannot distinguish "more to come" from
         // "finished". Only the position can, which is what makes this the case that pins the
@@ -1933,7 +1933,7 @@ class CloudWatchLogsServiceTest {
         service.createLogGroup("/app/logs", null, null, REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 10, null, REGION);
+                "/app/logs", null, null, null, null, null, 10, null, REGION);
 
         assertTrue(result.events().isEmpty());
         assertNull(result.nextToken());
@@ -1946,7 +1946,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 5);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, "NOTHING-MATCHES-THIS", 3, null, REGION);
+                "/app/logs", null, null, null, null, "NOTHING-MATCHES-THIS", 3, null, REGION);
 
         assertTrue(result.events().isEmpty());
         assertNull(result.nextToken());
@@ -1959,7 +1959,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 3);
 
         CloudWatchLogsService.FilteredLogEventsResult result = service.filterLogEvents(
-                "/app/logs", null, null, null, null, 10, "f/99", REGION);
+                "/app/logs", null, null, null, null, null, 10, "f/99", REGION);
 
         assertTrue(result.events().isEmpty());
         assertNull(result.nextToken());
@@ -1980,7 +1980,7 @@ class CloudWatchLogsServiceTest {
         ), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 2, null, REGION);
+                "/app/logs", null, null, null, null, "ERROR", 2, null, REGION);
         assertEquals(2, page1.events().size());
         assertEquals("ERROR: one", page1.events().get(0).event().getMessage());
         assertEquals("ERROR: two", page1.events().get(1).event().getMessage());
@@ -1989,7 +1989,7 @@ class CloudWatchLogsServiceTest {
         assertEquals("f/2", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 2, page1.nextToken(), REGION);
+                "/app/logs", null, null, null, null, "ERROR", 2, page1.nextToken(), REGION);
         assertEquals(1, page2.events().size());
         assertEquals("ERROR: three", page2.events().get(0).event().getMessage());
         assertNull(page2.nextToken());
@@ -2009,19 +2009,19 @@ class CloudWatchLogsServiceTest {
         long endTime = base + 102;
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", null, startTime, endTime, null, 2, null, REGION);
+                "/app/logs", null, null, startTime, endTime, null, 2, null, REGION);
         assertEquals(List.of("msg-97", "msg-98"),
                 page1.events().stream().map(f -> f.event().getMessage()).toList());
         assertEquals("f/2", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", null, startTime, endTime, null, 2, page1.nextToken(), REGION);
+                "/app/logs", null, null, startTime, endTime, null, 2, page1.nextToken(), REGION);
         assertEquals(List.of("msg-99", "msg-100"),
                 page2.events().stream().map(f -> f.event().getMessage()).toList());
         assertEquals("f/4", page2.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page3 = service.filterLogEvents(
-                "/app/logs", null, startTime, endTime, null, 2, page2.nextToken(), REGION);
+                "/app/logs", null, null, startTime, endTime, null, 2, page2.nextToken(), REGION);
         assertEquals(List.of("msg-101", "msg-102"),
                 page3.events().stream().map(f -> f.event().getMessage()).toList());
         assertNull(page3.nextToken(), "a page that exactly exhausts the matches is the last one");
@@ -2044,13 +2044,13 @@ class CloudWatchLogsServiceTest {
         ), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 2, null, REGION);
+                "/app/logs", null, null, null, null, "ERROR", 2, null, REGION);
         assertEquals(List.of("stream-1", "stream-2"),
                 page1.events().stream().map(CloudWatchLogsService.FilteredEvent::logStreamName).toList());
         assertEquals("f/2", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", null, null, null, "ERROR", 2, page1.nextToken(), REGION);
+                "/app/logs", null, null, null, null, "ERROR", 2, page1.nextToken(), REGION);
         assertEquals(List.of("stream-1", "stream-2"),
                 page2.events().stream().map(CloudWatchLogsService.FilteredEvent::logStreamName).toList());
         assertEquals(List.of("ERROR: c", "ERROR: d"),
@@ -2076,7 +2076,7 @@ class CloudWatchLogsServiceTest {
         ), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult page1 = service.filterLogEvents(
-                "/app/logs", List.of("stream-1"), null, null, null, 2, null, REGION);
+                "/app/logs", List.of("stream-1"), null, null, null, null, 2, null, REGION);
         assertEquals(List.of("kept-0", "kept-1"),
                 page1.events().stream().map(f -> f.event().getMessage()).toList());
         // The excluded stream's events are dropped before the offset is computed, so the cursor
@@ -2084,7 +2084,7 @@ class CloudWatchLogsServiceTest {
         assertEquals("f/2", page1.nextToken());
 
         CloudWatchLogsService.FilteredLogEventsResult page2 = service.filterLogEvents(
-                "/app/logs", List.of("stream-1"), null, null, null, 2, page1.nextToken(), REGION);
+                "/app/logs", List.of("stream-1"), null, null, null, null, 2, page1.nextToken(), REGION);
         assertEquals(List.of("kept-2"),
                 page2.events().stream().map(f -> f.event().getMessage()).toList());
         assertNull(page2.nextToken());
@@ -2107,7 +2107,7 @@ class CloudWatchLogsServiceTest {
                 List.of(Map.of("timestamp", System.currentTimeMillis(), "message", "msg")), REGION);
 
         CloudWatchLogsService.FilteredLogEventsResult result = capped.filterLogEvents(
-                "/app/logs", null, null, null, null, 0, null, REGION);
+                "/app/logs", null, null, null, null, null, 0, null, REGION);
 
         // A zero cap yields an empty page. Emitting a token here would point at the same offset
         // forever, so a paginating client would never terminate.
@@ -2122,7 +2122,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 3);
 
         AwsException exception = assertThrows(AwsException.class, () ->
-                service.filterLogEvents("/app/logs", null, null, null, null, 10, "f/not-a-token", REGION));
+                service.filterLogEvents("/app/logs", null, null, null, null, null, 10, "f/not-a-token", REGION));
 
         assertEquals("InvalidParameterException", exception.getErrorCode());
         assertEquals(400, exception.getHttpStatus());
@@ -2136,7 +2136,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 3);
 
         AwsException exception = assertThrows(AwsException.class, () ->
-                service.filterLogEvents("/app/logs", null, null, null, null, 10, "f/-1", REGION));
+                service.filterLogEvents("/app/logs", null, null, null, null, null, 10, "f/-1", REGION));
 
         assertEquals("InvalidParameterException", exception.getErrorCode());
         assertEquals(400, exception.getHttpStatus());
@@ -2149,7 +2149,7 @@ class CloudWatchLogsServiceTest {
         putEvents("/app/logs", "stream-1", System.currentTimeMillis(), 3);
 
         AwsException exception = assertThrows(AwsException.class, () ->
-                service.filterLogEvents("/app/logs", null, null, null, null, 10, "f/2147483648", REGION));
+                service.filterLogEvents("/app/logs", null, null, null, null, null, 10, "f/2147483648", REGION));
 
         assertEquals("InvalidParameterException", exception.getErrorCode());
         assertEquals(400, exception.getHttpStatus());
@@ -2165,7 +2165,7 @@ class CloudWatchLogsServiceTest {
         // not a token this action can have issued.
         for (String token : List.of("", "b/0", "x/1", "garbage")) {
             AwsException exception = assertThrows(AwsException.class, () ->
-                    service.filterLogEvents("/app/logs", null, null, null, null, 10, token, REGION));
+                    service.filterLogEvents("/app/logs", null, null, null, null, null, 10, token, REGION));
 
             assertEquals("InvalidParameterException", exception.getErrorCode());
             assertEquals(400, exception.getHttpStatus());

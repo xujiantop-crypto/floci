@@ -1003,6 +1003,7 @@ public class CloudWatchLogsService implements ResourceProvider, Resettable {
     public record FilteredLogEventsResult(List<FilteredEvent> events, String nextToken) {}
 
     public FilteredLogEventsResult filterLogEvents(String groupName, List<String> streamNames,
+                                                    String streamNamePrefix,
                                                     Long startTime, Long endTime,
                                                     String filterPattern, int limit,
                                                     String nextToken, String region) {
@@ -1030,6 +1031,10 @@ public class CloudWatchLogsService implements ResourceProvider, Resettable {
             }
             String streamName = streamNameFromEventKey(key, groupPrefix);
             if (!requested.isEmpty() && !requested.contains(streamName)) {
+                continue;
+            }
+            if (streamNamePrefix != null && !streamNamePrefix.isBlank()
+                    && !streamName.startsWith(streamNamePrefix)) {
                 continue;
             }
             eventStore.get(key).ifPresent(e -> all.add(new FilteredEvent(streamName, e)));

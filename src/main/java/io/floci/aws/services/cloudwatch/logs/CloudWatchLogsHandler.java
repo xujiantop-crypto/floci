@@ -494,6 +494,11 @@ public class CloudWatchLogsHandler {
             requireListSize(request.path("logStreamNames"), "logStreamNames", 1, 100);
         }
         request.path("logStreamNames").forEach(n -> streamNames.add(resolveLogStreamName(JsonNodes.asText(n, null))));
+        String streamNamePrefix = JsonNodes.asText(request.path("logStreamNamePrefix"), null);
+        if (!streamNames.isEmpty() && streamNamePrefix != null && !streamNamePrefix.isBlank()) {
+            throw new AwsException("InvalidParameterException",
+                    "You cannot specify both logStreamNames and logStreamNamePrefix.", 400);
+        }
         // After the logStreamNames check, so a request that check refuses gets its message rather than this one.
         if (groupName == null || groupName.isBlank()) {
             throw new AwsException("InvalidParameterException",
@@ -501,8 +506,8 @@ public class CloudWatchLogsHandler {
         }
 
         CloudWatchLogsService.FilteredLogEventsResult result =
-                logsService.filterLogEvents(groupName, streamNames, startTime, endTime, filterPattern, limit,
-                        nextToken, region);
+                logsService.filterLogEvents(groupName, streamNames, streamNamePrefix, startTime, endTime,
+                        filterPattern, limit, nextToken, region);
 
         ObjectNode response = objectMapper.createObjectNode();
         response.set("events", buildFilteredEventsArray(result.events()));
