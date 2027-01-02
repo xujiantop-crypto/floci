@@ -120,10 +120,6 @@ public class RedshiftInterceptingBridge {
         copyBackend.queryIdSupplier(queryIdSupplier);
     }
 
-    void monitoringLog(RedshiftMonitoringLog monitoring) {
-        monitoringLog(monitoring, CopyLoadError::nextQueryId);
-    }
-
     void monitoringLog(RedshiftMonitoringLog monitoring, LongSupplier queryIds) {
         queryIdSupplier(queryIds);
         loadErrorSink(monitoring);
@@ -1609,15 +1605,7 @@ public class RedshiftInterceptingBridge {
             if (command == null) {
                 return;
             }
-            String tag = new String(body, StandardCharsets.UTF_8).replace("\0", "");
-            copyBackend.onClientCommand(command, tag);
-            if (tag.equals("ROLLBACK") && RedshiftAuditSql.savepoint(command) == null) {
-                coordinator.transactionEnded();
-            }
-            if (auditLogPublisher != null) {
-                auditUserChanges.complete(command, tag);
-                publishCompletedUserChanges();
-            }
+            completeClientCommand(command, body);
             if (queryHistorySink != null) {
                 recordQuery(command, QueryHistoryRecord.STATUS_SUCCESS, statementStart[0], null,
                         returnedRows[0], returnedBytes[0]);
@@ -1675,20 +1663,24 @@ public class RedshiftInterceptingBridge {
             synchronized (activePortals) {
                 exec = activePortals.remove(portalName);
             }
-            String tag = new String(body, StandardCharsets.UTF_8).replace("\0", "");
-            copyBackend.onClientCommand(sql, tag);
-            if (tag.equals("ROLLBACK") && RedshiftAuditSql.savepoint(sql) == null) {
-                coordinator.transactionEnded();
-            }
-            if (auditLogPublisher != null) {
-                auditUserChanges.complete(sql, tag);
-                publishCompletedUserChanges();
-            }
+            completeClientCommand(sql, body);
             Instant started = exec != null ? exec.started : batchStart;
             long rows = exec != null ? exec.returnedRows : 0L;
             long bytes = exec != null ? exec.returnedBytes : 0L;
             recordQuery(sql, QueryHistoryRecord.STATUS_SUCCESS, started, null, rows, bytes);
         };
+    }
+
+    private void completeClientCommand(String command, byte[] body) {
+        String tag = new String(body, StandardCharsets.UTF_8).replace("\0", "");
+        copyBackend.onClientCommand(command, tag);
+        if (tag.equals("ROLLBACK") && RedshiftAuditSql.savepoint(command) == null) {
+            coordinator.transactionEnded();
+        }
+        if (auditLogPublisher != null) {
+            auditUserChanges.complete(command, tag);
+            publishCompletedUserChanges();
+        }
     }
 
     private void flushActivePortal(String portalName) {

@@ -59,16 +59,6 @@ final class CopyEtlLoader {
                               char status, IntConsumer onStatusChange, Consumer<CopyLoadError> errorSink,
                               Consumer<CopyLoadHistory> loadHistorySink, Consumer<QueryHistoryRecord> queryHistorySink,
                               String rawSql, String databaseName, String username, boolean serverless,
-                              RedshiftParquetWriter parquetWriter) throws IOException {
-        return runSimple(client, socket, spec, s3, iam, caller, status, onStatusChange, errorSink,
-                loadHistorySink, queryHistorySink, rawSql, databaseName, username, serverless, parquetWriter, null);
-    }
-
-    static boolean runSimple(Socket client, Socket socket, CopyStatementParser.S3Statement spec,
-                              S3Service s3, IamService iam, RedshiftRoleCaller caller,
-                              char status, IntConsumer onStatusChange, Consumer<CopyLoadError> errorSink,
-                              Consumer<CopyLoadHistory> loadHistorySink, Consumer<QueryHistoryRecord> queryHistorySink,
-                              String rawSql, String databaseName, String username, boolean serverless,
                               RedshiftParquetWriter parquetWriter, LongSupplier queryIdSupplier) throws IOException {
         Instant started = Instant.now();
         CopyBackendSession backend = new CopyBackendSession(socket, response -> {
@@ -207,6 +197,15 @@ final class CopyEtlLoader {
         }
     }
 
+    static CopyLoadError.Context queryLoadContext(CopyBackendSession backend, String targetTable,
+                                                  long queryId, Instant started, long copyJobId) throws IOException {
+        List<List<String>> identityRows = backend.query(
+                "SELECT (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = session_user), "
+                        + "pg_catalog.pg_backend_pid(), "
+                        + "COALESCE(pg_catalog.to_regclass(" + PostgresWire.quoteLiteral(targetTable) + ")::oid, 0)");
+        return CopyLoadError.Context.create(identityRows, queryId, started, copyJobId);
+    }
+
     private static long load(CopyBackendSession backend, CopyStatementParser.S3CopyFrom spec,
                              String expectedETag, String versionId,
                              S3Service s3, IamService iam, RedshiftRoleCaller caller,
@@ -227,11 +226,7 @@ final class CopyEtlLoader {
                     ? S3CopySimulator.alignKinds(spec, catalog) : null;
             List<Integer> scales = S3CopySimulator.alignScales(spec, catalog);
             if (collectMonitoring && context == null) {
-                context = CopyLoadError.Context.create(
-                        backend.query("SELECT (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = session_user), "
-                                + "pg_catalog.pg_backend_pid(), "
-                                + "COALESCE(pg_catalog.to_regclass(" + PostgresWire.quoteLiteral(spec.targetTable()) + ")::oid, 0)"),
-                        backend.nextQueryId(), Instant.now(), 0L);
+                context = queryLoadContext(backend, spec.targetTable(), backend.nextQueryId(), Instant.now(), 0L);
                 backend.lastCopyContext(context);
             }
             CopyInput input = exactObject

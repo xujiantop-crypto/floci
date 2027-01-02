@@ -327,6 +327,64 @@ class RedshiftMonitoringLogTest {
         assertEquals(20L, sequence.nextId());
     }
 
+    @Test
+    void queryIdSequenceRetriesSeedingAfterConnectionFailure() throws Exception {
+        ResultSet qh = mock(ResultSet.class);
+        when(qh.next()).thenReturn(true);
+        when(qh.getLong(1)).thenReturn(40L);
+        ResultSet lh = mock(ResultSet.class);
+        when(lh.next()).thenReturn(true);
+        when(lh.getLong(1)).thenReturn(15L);
+        ResultSet le = mock(ResultSet.class);
+        when(le.next()).thenReturn(true);
+        when(le.getLong(1)).thenReturn(10L);
+        when(connections.open())
+                .thenThrow(new SQLException("connection refused", "08001"))
+                .thenReturn(connection);
+        when(settings.executeQuery(contains("floci_internal.query_history"))).thenReturn(qh);
+        when(settings.executeQuery(contains("floci_internal.copy_load_history"))).thenReturn(lh);
+        when(settings.executeQuery(contains("floci_internal.copy_load_errors"))).thenReturn(le);
+
+        QueryIdSequence sequence = new QueryIdSequence(connections);
+        // First call cannot seed, so sequence stays unseeded and retries on the next call.
+        assertEquals(1L, sequence.nextId());
+        assertEquals(41L, sequence.nextId());
+        assertEquals(42L, sequence.nextId());
+        verify(connections, times(2)).open();
+        verify(connection, times(1)).close();
+    }
+
+    @Test
+    void queryIdSequenceRetriesSeedingAfterTransientQueryFailure() throws Exception {
+        ResultSet qh1 = mock(ResultSet.class);
+        when(qh1.next()).thenReturn(true);
+        when(qh1.getLong(1)).thenReturn(12L);
+        ResultSet qh2 = mock(ResultSet.class);
+        when(qh2.next()).thenReturn(true);
+        when(qh2.getLong(1)).thenReturn(12L);
+        ResultSet lh2 = mock(ResultSet.class);
+        when(lh2.next()).thenReturn(true);
+        when(lh2.getLong(1)).thenReturn(40L);
+        ResultSet le2 = mock(ResultSet.class);
+        when(le2.next()).thenReturn(true);
+        when(le2.getLong(1)).thenReturn(25L);
+        when(settings.executeQuery(contains("floci_internal.query_history")))
+                .thenReturn(qh1)
+                .thenReturn(qh2);
+        when(settings.executeQuery(contains("floci_internal.copy_load_history")))
+                .thenThrow(new SQLException("canceling statement due to lock timeout", "55P03"))
+                .thenReturn(lh2);
+        when(settings.executeQuery(contains("floci_internal.copy_load_errors"))).thenReturn(le2);
+
+        QueryIdSequence sequence = new QueryIdSequence(connections);
+        // Lock timeout on copy_load_history prevents marking seeded; next call retries and seeds above 40.
+        assertEquals(13L, sequence.nextId());
+        assertEquals(41L, sequence.nextId());
+        assertEquals(42L, sequence.nextId());
+        verify(connections, times(2)).open();
+        verify(connection, times(2)).close();
+    }
+
     private static CopyLoadError sampleError() {
         return new CopyLoadError(new CopyLoadError.Context(10, 20, 30, 40, Instant.EPOCH),
                 "s3://bucket/key", 7, "id", "int4", "", "bad", "bad", 1207, "Invalid digit");

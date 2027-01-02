@@ -71,16 +71,9 @@ final class CopyJobRunner {
         long id = Long.parseLong(job.get(0));
         long runQueryId = backend.nextQueryId();
         Instant runStarted = Instant.now();
-        CopyLoadError.Context jobContext;
-        if (backend.loadErrorSink() != null || backend.loadHistorySink() != null) {
-            List<List<String>> identityRows = backend.query(
-                    "SELECT (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = session_user), "
-                            + "pg_catalog.pg_backend_pid(), "
-                            + "COALESCE(pg_catalog.to_regclass(" + PostgresWire.quoteLiteral(copy.targetTable()) + ")::oid, 0)");
-            jobContext = CopyLoadError.Context.create(identityRows, runQueryId, runStarted, id);
-        } else {
-            jobContext = new CopyLoadError.Context(0, 0, 0L, runQueryId, runStarted, id);
-        }
+        CopyLoadError.Context jobContext = (backend.loadErrorSink() != null || backend.loadHistorySink() != null)
+                ? CopyEtlLoader.queryLoadContext(backend, copy.targetTable(), runQueryId, runStarted, id)
+                : new CopyLoadError.Context(0, 0, 0L, runQueryId, runStarted, id);
         backend.lastCopyContext(jobContext);
         // S3 stores lastModified at millisecond precision.
         Instant created = Instant.ofEpochMilli(new BigDecimal(job.get(4)).movePointRight(3).longValue());

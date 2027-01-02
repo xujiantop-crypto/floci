@@ -49,14 +49,6 @@ final class ExtendedSpectrumExchange {
     static void execute(Socket client, Socket backend, SpectrumInterceptor.Plan plan,
             SpectrumInterceptor interceptor, String accountId, String database,
             BackendResponseCoordinator coordinator, BackendResponseCoordinator.Ticket ticket,
-            String portalName, int maxRows, Map<String, PortalCursor> cursors) throws IOException {
-        execute(client, backend, plan, interceptor, accountId, database,
-                coordinator, ticket, portalName, maxRows, cursors, null, null);
-    }
-
-    static void execute(Socket client, Socket backend, SpectrumInterceptor.Plan plan,
-            SpectrumInterceptor interceptor, String accountId, String database,
-            BackendResponseCoordinator coordinator, BackendResponseCoordinator.Ticket ticket,
             String portalName, int maxRows, Map<String, PortalCursor> cursors,
             String rawSql, QueryRecorder queryRecorder) throws IOException {
         Instant executeStarted = Instant.now();

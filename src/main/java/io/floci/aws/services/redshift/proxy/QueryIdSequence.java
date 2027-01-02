@@ -41,6 +41,7 @@ final class QueryIdSequence {
             return;
         }
         long maxExisting = 0L;
+        boolean succeeded = false;
         try (Connection connection = connections.open()) {
             connection.setAutoCommit(true);
             try (Statement statement = connection.createStatement()) {
@@ -50,25 +51,29 @@ final class QueryIdSequence {
                     maxExisting = Math.max(maxExisting, readMaxId(statement, sql));
                 }
             }
+            succeeded = true;
         } catch (SQLException exception) {
             LOG.debugv(exception, "Unable to seed Redshift query_id sequence from existing monitoring tables");
         }
         if (maxExisting > 0L) {
             current.accumulateAndGet(maxExisting, Math::max);
         }
-        seeded = true;
+        if (succeeded) {
+            seeded = true;
+        }
     }
 
-    private static long readMaxId(Statement statement, String sql) {
+    private static long readMaxId(Statement statement, String sql) throws SQLException {
         try (ResultSet rs = statement.executeQuery(sql)) {
             if (rs.next()) {
                 return Math.max(0L, rs.getLong(1));
             }
+            return 0L;
         } catch (SQLException exception) {
-            if (!UNDEFINED_TABLE_SQLSTATE.equals(exception.getSQLState())) {
-                LOG.debugv(exception, "Unable to inspect monitoring table for query_id seeding: {0}", sql);
+            if (UNDEFINED_TABLE_SQLSTATE.equals(exception.getSQLState())) {
+                return 0L;
             }
+            throw exception;
         }
-        return 0L;
     }
 }
